@@ -1,4 +1,5 @@
+
 [
-  { "id": "1", "code": "NoteBook-01", "name": "สมุดบันทึก", "price": 12900, "isActive": true },
-  { "id": "2", "code": "Pen-01", "name": "ปากกา", "price": 2500, "isActive": false }
+  { "id": "res-201", "code": "ADP-USB-C-01", "name": "USB-C Adapter", "isActive": true },
+  { "id": "res-202", "code": "KBD-WL-02", "name": "Wireless Keyboard", "isActive": true }
 ]

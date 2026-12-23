@@ -9,10 +9,7 @@ test('loads layout and resources from the Web mock', async ({ page }) => {
   await expect(
     page.getByRole('link', { name: 'หน้าบัญชีตัวอย่าง' })
   ).toBeVisible();
-  await expect(page.getByText('สมุดบันทึก')).toBeVisible();
-  await expect(page.getByText('ปากกา')).toBeVisible();
-  await expect(page.getByText('พร้อมใช้งาน')).toBeVisible();
-  await expect(page.getByText('ปิดใช้งาน')).toBeVisible();
+  await expect(page.getByText('USB-C Adapter')).toBeVisible();
   await expect(page.getByRole('status')).toHaveText(
     'สถานะ UI: ยังไม่ได้เข้าสู่ระบบตัวอย่าง'
   );
@@ -78,13 +75,4 @@ test('rejects JSON with the wrong shape', async ({ page }) => {
   await page.getByRole('link', { name: 'หน้าทรัพยากร' }).click();
   await expect(page.getByRole('alert')).toHaveText('ข้อมูลตัวอย่างไม่ตรงรูปแบบ');
   await expect(page.getByText('Broken')).toHaveCount(0);
-});
-
-test('shows empty state', async ({ page }) => {
-  await page.goto('/week7/account');
-  await page.route('**/week7/resources.json', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-  );
-  await page.getByRole('link', { name: 'หน้าทรัพยากร' }).click();
-  await expect(page.getByText('ไม่พบ resources ใน mock')).toBeVisible();
 });

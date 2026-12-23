@@ -28,20 +28,15 @@
         <li>
           <strong>{resource.name}</strong>
           <span>{resource.code}</span>
-          <span>{resource.price} สตางค์ </span>
           <span>{resource.isActive ? 'พร้อมใช้งาน' : 'ปิดใช้งาน'}</span>
         </li>
       {/each}
     </ul>
   {:else if data.state === 'empty'}
     <p>ไม่พบ resources ใน mock</p>
-  {:else if data.state === 'http-error'}
-    <p role="alert">{data.message}</p>
-  {:else if data.state === 'network-error'}
-    <p role="alert">{data.message}</p>
-  {:else if data.state === 'invalid-data'}
+  {:else}
     <p role="alert">{data.message}</p>
   {/if}
 
-  <p>สถานะ demo login เปลี่ยน UI ในหน้านี้เท่านั้น ไม่ใช่การยืนยันตัวตนหรือ authorization</p>
+  <p>สถานะ demo login เปลี่ยน UI เท่านั้น ไม่ได้ป้องกันข้อมูลใน API</p>
 </main>
