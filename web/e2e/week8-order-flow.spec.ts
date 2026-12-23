@@ -1,258 +1,122 @@
-import { test, expect, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-function trackOrderRequests(page: Page) {
-	const requests: Array<{ productId?: unknown; quantity?: unknown }> = [];
-	page.on('request', (request) => {
-		if (
-			request.method() === 'POST' &&
-			new URL(request.url()).pathname === '/api/week8/orders'
-		) {
-			try {
-				requests.push(request.postDataJSON() as { productId?: unknown; quantity?: unknown });
-			} catch {
-				requests.push({});
-			}
-		}
-	});
-	return requests;
+const ENDPOINT = '**/api/week8/orders';
+
+async function openForm(page: Page) {
+  // รอให้โหลด script ครบก่อน ปุ่มจึงจะทำงานด้วย JavaScript
+  await page.goto('/week8', { waitUntil: 'networkidle' });
 }
 
-test.describe('Week 8 order flow', () => {
-	test('submits valid lower boundary quantity (1) and renders order summary', async ({ page }) => {
-		const requests = trackOrderRequests(page);
+async function fillAndSubmit(page: Page, quantity: string) {
+  await page.getByLabel('สินค้า').selectOption('notebook');
+  await page.getByLabel('จำนวน (1-99)').fill(quantity);
+  await page.getByRole('button', { name: 'ส่งคำสั่งซื้อ' }).click();
+}
 
-		await page.goto('/week8');
-		await page.getByLabel('สินค้า').selectOption('notebook');
-		await page.getByLabel('จำนวน').fill('1');
-		await page.getByRole('button', { name: 'สั่งซื้อ' }).click();
+async function expectValuesKept(page: Page, quantity: string) {
+  await expect(page.getByLabel('สินค้า')).toHaveValue('notebook');
+  await expect(page.getByLabel('จำนวน (1-99)')).toHaveValue(quantity);
+}
 
-		await expect(
-			page.getByText('สั่งซื้อสำเร็จ: สมุด 1 ชิ้น รวม 12900 สตางค์')
-		).toBeVisible();
-		const summary = page.getByRole('region', { name: 'สรุปคำสั่งซื้อ' });
-		await expect(summary).toBeVisible();
-		await expect(summary).toContainText('สมุด (notebook)');
-		await expect(summary).toContainText('12900 สตางค์');
+for (const [quantity, total] of [['1', '129'], ['2', '258'], ['99', '12771']]) {
+  test(`จำนวน ${quantity} ส่งสำเร็จและแสดงยอด ${total} บาท`, async ({ page }) => {
+    await openForm(page);
+    const requestPromise = page.waitForRequest(ENDPOINT);
+    await fillAndSubmit(page, quantity);
 
-		expect(requests).toEqual([{ productId: 'notebook', quantity: 1 }]);
-	});
+    const request = await requestPromise;
+    expect(request.postDataJSON()).toEqual({ productId: 'notebook', quantity: Number(quantity) });
 
-	test('submits valid normal quantity (2) and renders total price from response', async ({
-		page
-	}) => {
-		const requests = trackOrderRequests(page);
+    const summary = page.getByRole('region', { name: 'สรุปคำสั่งซื้อ' });
+    await expect(summary).toContainText(`สมุด ${quantity} เล่ม`);
+    await expect(summary).toContainText(`ยอดรวม ${total} บาท`);
+  });
+}
 
-		await page.goto('/week8');
-		await page.getByLabel('สินค้า').selectOption('notebook');
-		await page.getByLabel('จำนวน').fill('2');
-		await page.getByRole('button', { name: 'สั่งซื้อ' }).click();
+for (const quantity of ['', '0', '100', '1.5']) {
+  test(`จำนวน "${quantity}" แจ้งให้แก้และไม่ส่ง request`, async ({ page }) => {
+    let requestCount = 0;
+    page.on('request', (request) => {
+      if (request.url().includes('/api/week8/orders')) requestCount += 1;
+    });
 
-		await expect(
-			page.getByText('สั่งซื้อสำเร็จ: สมุด 2 ชิ้น รวม 25800 สตางค์')
-		).toBeVisible();
-		const summary = page.getByRole('region', { name: 'สรุปคำสั่งซื้อ' });
-		await expect(summary).toContainText('25800 สตางค์');
+    await openForm(page);
+    await fillAndSubmit(page, quantity);
 
-		expect(requests).toEqual([{ productId: 'notebook', quantity: 2 }]);
-	});
+    await expect(page.getByRole('alert')).toContainText('กรุณาระบุจำนวนตั้งแต่ 1 ถึง 99');
+    expect(requestCount).toBe(0);
+  });
+}
 
-	test('submits valid upper boundary quantity (99) and renders order summary', async ({ page }) => {
-		const requests = trackOrderRequests(page);
+test('ส่งข้อมูลผิดไปที่ endpoint โดยตรงได้ 422', async ({ request }) => {
+  const badQuantity = await request.post('/api/week8/orders', {
+    data: { productId: 'notebook', quantity: 0 }
+  });
+  expect(badQuantity.status()).toBe(422);
 
-		await page.goto('/week8');
-		await page.getByLabel('สินค้า').selectOption('notebook');
-		await page.getByLabel('จำนวน').fill('99');
-		await page.getByRole('button', { name: 'สั่งซื้อ' }).click();
+  const unknownProduct = await request.post('/api/week8/orders', {
+    data: { productId: 'unknown', quantity: 1 }
+  });
+  expect(unknownProduct.status()).toBe(422);
+});
 
-		await expect(
-			page.getByText('สั่งซื้อสำเร็จ: สมุด 99 ชิ้น รวม 1277100 สตางค์')
-		).toBeVisible();
+test('mock ตอบ 422 แล้วเว็บแจ้งเหตุผลและเก็บค่าที่กรอก', async ({ page }) => {
+  await page.route(ENDPOINT, (route) =>
+    route.fulfill({ status: 422, json: { message: 'ไม่พบสินค้าที่เลือก' } })
+  );
+  await openForm(page);
+  await fillAndSubmit(page, '2');
 
-		expect(requests).toEqual([{ productId: 'notebook', quantity: 99 }]);
-	});
+  await expect(page.getByRole('alert')).toContainText('ไม่พบสินค้าที่เลือก');
+  await expectValuesKept(page, '2');
+});
 
-	test('rejects blank quantity before sending', async ({ page }) => {
-		const requests = trackOrderRequests(page);
+test('ระหว่างรอแสดงสถานะ ปิดปุ่ม และไม่ส่งซ้ำ', async ({ page }) => {
+  let requestCount = 0;
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(ENDPOINT, async (route) => {
+    requestCount += 1;
+    await gate;
+    await route.continue();
+  });
 
-		await page.goto('/week8');
-		await page.getByLabel('จำนวน').fill('');
-		await page.getByRole('button', { name: 'สั่งซื้อ' }).click();
+  await openForm(page);
+  await fillAndSubmit(page, '2');
 
-		await expect(page.getByRole('alert')).toContainText('กรุณาระบุจำนวนตั้งแต่ 1 ถึง 99');
-		expect(requests).toHaveLength(0);
-	});
+  const button = page.getByRole('button', { name: 'ส่งคำสั่งซื้อ' });
+  await expect(page.getByRole('status')).toHaveText('กำลังส่งคำสั่งซื้อ...');
+  await expect(button).toBeDisabled();
+  // กดซ้ำ และกด Enter ในช่องจำนวน ระหว่างที่ยังรอ
+  await button.click({ force: true });
+  await page.getByLabel('จำนวน (1-99)').press('Enter');
 
-	test('rejects quantity zero before sending', async ({ page }) => {
-		const requests = trackOrderRequests(page);
+  release();
+  await expect(page.getByText('ยอดรวม 258 บาท')).toBeVisible();
+  await expect(button).toBeEnabled();
+  expect(requestCount).toBe(1);
+});
 
-		await page.goto('/week8');
-		await page.getByLabel('จำนวน').fill('0');
-		await page.getByRole('button', { name: 'สั่งซื้อ' }).click();
+test('HTTP 500 แจ้งระบบขัดข้องและเก็บค่าที่กรอก', async ({ page }) => {
+  await page.route(ENDPOINT, (route) => route.fulfill({ status: 500, body: 'error' }));
+  await openForm(page);
+  await fillAndSubmit(page, '2');
 
-		await expect(page.getByRole('alert')).toContainText('กรุณาระบุจำนวนตั้งแต่ 1 ถึง 99');
-		await expect(page.getByRole('region', { name: 'สรุปคำสั่งซื้อ' })).toHaveCount(0);
-		expect(requests).toHaveLength(0);
-	});
+  await expect(page.getByRole('alert')).toContainText('ระบบขัดข้อง (HTTP 500)');
+  await expectValuesKept(page, '2');
+});
 
-	test('rejects quantity over 99 (100) before sending', async ({ page }) => {
-		const requests = trackOrderRequests(page);
+test('network error แจ้งว่าเชื่อมต่อไม่ได้และลองส่งใหม่ได้', async ({ page }) => {
+  await page.route(ENDPOINT, (route) => route.abort());
+  await openForm(page);
+  await fillAndSubmit(page, '2');
 
-		await page.goto('/week8');
-		await page.getByLabel('จำนวน').fill('100');
-		await page.getByRole('button', { name: 'สั่งซื้อ' }).click();
+  await expect(page.getByRole('alert')).toContainText('เชื่อมต่อไม่ได้');
+  await expectValuesKept(page, '2');
 
-		await expect(page.getByRole('alert')).toContainText('กรุณาระบุจำนวนตั้งแต่ 1 ถึง 99');
-		expect(requests).toHaveLength(0);
-	});
-
-	test('rejects non-integer quantity (1.5) before sending', async ({ page }) => {
-		const requests = trackOrderRequests(page);
-
-		await page.goto('/week8');
-		await page.getByLabel('จำนวน').fill('1.5');
-		await page.getByRole('button', { name: 'สั่งซื้อ' }).click();
-
-		await expect(page.getByRole('alert')).toContainText('กรุณาระบุจำนวนตั้งแต่ 1 ถึง 99');
-		expect(requests).toHaveLength(0);
-	});
-
-	test('shows 422 error for unavailable product and preserves form values', async ({ page }) => {
-		const requests = trackOrderRequests(page);
-
-		await page.goto('/week8');
-		await page.getByLabel('สินค้า').selectOption('pen');
-		await page.getByLabel('จำนวน').fill('2');
-		await page.getByRole('button', { name: 'สั่งซื้อ' }).click();
-
-		await expect(page.getByRole('alert')).toContainText(
-			'สินค้าหมดหรือไม่พร้อมจำหน่าย กรุณาเลือกสินค้าอื่น'
-		);
-		await expect(page.getByLabel('สินค้า')).toHaveValue('pen');
-		await expect(page.getByLabel('จำนวน')).toHaveValue('2');
-		await expect(page.getByRole('region', { name: 'สรุปคำสั่งซื้อ' })).toHaveCount(0);
-
-		expect(requests).toEqual([{ productId: 'pen', quantity: 2 }]);
-	});
-
-	test('handles 500 server error, preserves input, and succeeds on retry', async ({ page }) => {
-		const requests = trackOrderRequests(page);
-		let attempt = 0;
-
-		await page.route('**/api/week8/orders', async (route) => {
-			attempt += 1;
-			if (attempt === 1) {
-				await route.fulfill({
-					status: 500,
-					contentType: 'application/json',
-					body: JSON.stringify({ error: 'Internal Server Error' })
-				});
-				return;
-			}
-			await route.continue();
-		});
-
-		await page.goto('/week8');
-		await page.getByLabel('สินค้า').selectOption('notebook');
-		await page.getByLabel('จำนวน').fill('2');
-		await page.getByRole('button', { name: 'สั่งซื้อ' }).click();
-
-		await expect(page.getByRole('alert')).toContainText('เกิดข้อผิดพลาดของระบบ (500)');
-		await expect(page.getByLabel('สินค้า')).toHaveValue('notebook');
-		await expect(page.getByLabel('จำนวน')).toHaveValue('2');
-
-		await page.getByRole('button', { name: 'ลองใหม่' }).click();
-		await expect(
-			page.getByText('สั่งซื้อสำเร็จ: สมุด 2 ชิ้น รวม 25800 สตางค์')
-		).toBeVisible();
-
-		expect(requests).toHaveLength(2);
-	});
-
-	test('handles network error, preserves input, and succeeds on retry', async ({ page }) => {
-		const requests = trackOrderRequests(page);
-		let attempt = 0;
-
-		await page.route('**/api/week8/orders', async (route) => {
-			attempt += 1;
-			if (attempt === 1) {
-				await route.abort('failed');
-				return;
-			}
-			await route.continue();
-		});
-
-		await page.goto('/week8');
-		await page.getByLabel('สินค้า').selectOption('notebook');
-		await page.getByLabel('จำนวน').fill('2');
-		await page.getByRole('button', { name: 'สั่งซื้อ' }).click();
-
-		await expect(page.getByRole('alert')).toContainText('ไม่สามารถเชื่อมต่อเครือข่ายได้');
-		await expect(page.getByLabel('สินค้า')).toHaveValue('notebook');
-		await expect(page.getByLabel('จำนวน')).toHaveValue('2');
-
-		await page.getByRole('button', { name: 'ลองใหม่' }).click();
-		await expect(
-			page.getByText('สั่งซื้อสำเร็จ: สมุด 2 ชิ้น รวม 25800 สตางค์')
-		).toBeVisible();
-
-		expect(requests).toHaveLength(2);
-	});
-
-	test('returns 422 when sending invalid payload directly to endpoint', async ({ request }) => {
-		const invalidQtyRes = await request.post('/api/week8/orders', {
-			data: { productId: 'notebook', quantity: 0 }
-		});
-		expect(invalidQtyRes.status()).toBe(422);
-		const invalidQtyBody = (await invalidQtyRes.json()) as { code?: string };
-		expect(invalidQtyBody.code).toBe('INVALID_QUANTITY');
-
-		const unknownProductRes = await request.post('/api/week8/orders', {
-			data: { productId: 'unknown-item', quantity: 2 }
-		});
-		expect(unknownProductRes.status()).toBe(422);
-		const unknownProductBody = (await unknownProductRes.json()) as { code?: string };
-		expect(unknownProductBody.code).toBe('PRODUCT_NOT_FOUND');
-
-		const unavailableRes = await request.post('/api/week8/orders', {
-			data: { productId: 'pen', quantity: 2 }
-		});
-		expect(unavailableRes.status()).toBe(422);
-		const unavailableBody = (await unavailableRes.json()) as { code?: string };
-		expect(unavailableBody.code).toBe('PRODUCT_UNAVAILABLE');
-	});
-
-	test('disables submit button while request is in flight and prevents duplicate submit', async ({
-		page
-	}) => {
-		const requests = trackOrderRequests(page);
-		let releaseRequest!: () => void;
-		const requestGate = new Promise<void>((resolve) => {
-			releaseRequest = resolve;
-		});
-
-		await page.route('**/api/week8/orders', async (route) => {
-			await requestGate;
-			await route.continue();
-		});
-
-		await page.goto('/week8');
-		await page.getByLabel('สินค้า').selectOption('notebook');
-		await page.getByLabel('จำนวน').fill('2');
-
-		await page.getByRole('button', { name: 'สั่งซื้อ' }).click();
-		const submittingButton = page.getByRole('button', { name: 'กำลังส่งคำสั่งซื้อ...' });
-		await expect(submittingButton).toBeDisabled();
-		await expect(page.getByRole('status')).toContainText('กำลังส่งคำสั่งซื้อ...');
-
-		// Attempt to click again while in flight; disabled button must not trigger a second request
-		await submittingButton.click({ force: true });
-		expect(requests).toHaveLength(1);
-
-		releaseRequest();
-		await expect(
-			page.getByText('สั่งซื้อสำเร็จ: สมุด 2 ชิ้น รวม 25800 สตางค์')
-		).toBeVisible();
-		await expect(page.getByRole('button', { name: 'สั่งซื้อ' })).toBeEnabled();
-		expect(requests).toHaveLength(1);
-	});
+  await page.unroute(ENDPOINT);
+  await page.getByRole('button', { name: 'ส่งคำสั่งซื้อ' }).click();
+  await expect(page.getByText('ยอดรวม 258 บาท')).toBeVisible();
 });

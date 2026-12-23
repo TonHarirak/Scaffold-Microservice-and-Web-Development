@@ -1,49 +1,64 @@
 # Week 8 Checkpoint Record
 
-- ชื่อผู้เรียน: ต่อสกุล (ภูผา)
-- Branch: `main`
-- สภาพแวดล้อม: Bun 1.4.2, Linux WSL2 (`6.6.87.2-microsoft-standard-WSL2`), `@playwright/test` 1.64.0 (Chromium), SvelteKit 3.0.1 / Vite 8.3.3 (`http://127.0.0.1:4173`)
-- วันที่ตรวจ: 2026-12-23
+## ข้อมูลการตรวจ
 
-## คำสั่งและผลที่รันจริง
-- คำสั่ง (รันจาก `web/`):
-  - `bun run lint && bun run typecheck && bun run test:e2e -- e2e/week8-order-flow.spec.ts`
-  - `bun run test:e2e -- e2e/week8-order-flow.spec.ts`
-  - `bun run check`
-- Output จริง:
-  - `eslint .`: ผ่าน (0 errors)
-  - `svelte-kit sync && svelte-check --tsconfig ./tsconfig.json`: `svelte-check found 0 errors and 0 warnings`
-  - `vite build`: `✓ built in 323ms` (SSR) และ `✓ built in 250ms` (client)
-  - `playwright test "e2e/week8-order-flow.spec.ts"`: `12 passed (3.6s)`
-  - `bun run check` (รวมทุกสัปดาห์ใน `web/`): `35 passed (6.4s)`
+- Branch: `week8-web`
+- วันที่ตรวจ: 23/12/2026
+- Environment: Windows + WSL 2, Ubuntu 24.04, Bun 1.4.2, Playwright (Chromium)
+- ข้อจำกัด: ทดสอบเว็บกับ Web mock (`/api/week8/orders`) เท่านั้น ไม่ใช่ Microservice integration และไม่บันทึกข้อมูล
 
-## ผลการทดสอบ
-| กรณี | ผลที่คาด | ผลที่ตรวจจริง | สถานะ |
-| --- | --- | --- | --- |
-| ขอบล่างถูกต้อง (`notebook`, จำนวน `1`) | ส่ง `POST /api/week8/orders` และแสดงสรุป `12900 สตางค์` | `submits valid lower boundary quantity (1) and renders order summary` ผ่าน — แสดง `สั่งซื้อสำเร็จ: สมุด 1 ชิ้น รวม 12900 สตางค์` และ payload ตรง (`{ productId: 'notebook', quantity: 1 }`) | ผ่าน |
-| ปกติสำเร็จ (`notebook`, จำนวน `2`) | ส่ง `POST /api/week8/orders` และแสดงสรุป `25800 สตางค์` | `submits valid normal quantity (2) and renders total price from response` ผ่าน — แสดง `25800 สตางค์` จาก response และ payload ตรง | ผ่าน |
-| ขอบบนถูกต้อง (`notebook`, จำนวน `99`) | ส่ง `POST /api/week8/orders` และแสดงสรุป `1277100 สตางค์` | `submits valid upper boundary quantity (99) and renders order summary` ผ่าน — แสดง `สั่งซื้อสำเร็จ: สมุด 99 ชิ้น รวม 1277100 สตางค์` | ผ่าน |
-| เว้นว่างจำนวน (`""`) | แจ้งเตือนและไม่ส่ง request | `rejects blank quantity before sending` ผ่าน — แสดง `กรุณาระบุจำนวนตั้งแต่ 1 ถึง 99` และ `requests` = `0` | ผ่าน |
-| จำนวน `0` | แจ้งเตือนและไม่ส่ง request | `rejects quantity zero before sending` ผ่าน — แสดง `กรุณาระบุจำนวนตั้งแต่ 1 ถึง 99`, ไม่แสดงสรุป, `requests` = `0` | ผ่าน |
-| จำนวนเกินเกณฑ์ (`100`) | แจ้งเตือนและไม่ส่ง request | `rejects quantity over 99 (100) before sending` ผ่าน — แสดง `กรุณาระบุจำนวนตั้งแต่ 1 ถึง 99` และ `requests` = `0` | ผ่าน |
-| จำนวนทศนิยม (`1.5`) | แจ้งเตือนและไม่ส่ง request | `rejects non-integer quantity (1.5) before sending` ผ่าน — แสดง `กรุณาระบุจำนวนตั้งแต่ 1 ถึง 99` และ `requests` = `0` | ผ่าน |
-| สินค้าไม่พร้อมจำหน่าย (`pen`, `422`) | ส่ง request แล้ว mock ตอบ `422`, แสดงข้อความแจ้งและเก็บค่าฟอร์ม | `shows 422 error for unavailable product and preserves form values` ผ่าน — แสดง `สินค้าหมดหรือไม่พร้อมจำหน่าย กรุณาเลือกสินค้าอื่น`, คงค่า `pen` และ `2`, ไม่แสดงสรุป | ผ่าน |
-| Server error (`500`) และลองใหม่ | แสดงข้อความ 500, เก็บค่าเดิม, กด `ลองใหม่` แล้วสำเร็จ | `handles 500 server error, preserves input, and succeeds on retry` ผ่าน (และทดลองในเบราว์เซอร์จริงผ่าน DevTools Console) — คงค่า `notebook`/`2` และสำเร็จเมื่อกด `ลองใหม่` | ผ่าน |
-| Network error และลองใหม่ | แสดงข้อความเชื่อมต่อไม่ได้, เก็บค่าเดิม, กด `ลองใหม่` แล้วสำเร็จ | `handles network error, preserves input, and succeeds on retry` ผ่าน (และทดลองในเบราว์เซอร์จริงผ่านโหมด Offline) — แสดง `ไม่สามารถเชื่อมต่อเครือข่ายได้` และสำเร็จเมื่อกด `ลองใหม่` | ผ่าน |
-| ยิงข้อมูลผิดเข้า endpoint โดยตรง (`422`) | Mock endpoint ปฏิเสธด้วย HTTP `422` | `returns 422 when sending invalid payload directly to endpoint` ผ่าน — ได้ `422` ทั้ง `INVALID_QUANTITY`, `PRODUCT_NOT_FOUND`, `PRODUCT_UNAVAILABLE` | ผ่าน |
-| ระหว่างรอ (`submitting` / pending) | ปุ่มเปลี่ยนเป็น `กำลังส่งคำสั่งซื้อ...`, `disabled`, และไม่ส่งซ้ำ | `disables submit button while request is in flight and prevents duplicate submit` ผ่าน — ปุ่ม `disabled` ระหว่างหน่วง response และกดซ้ำแล้วมี request เพียง `1` ครั้ง | ผ่าน |
+## คำสั่งและผลจริง
 
-## ตรวจความเข้าใจรายบุคคล
-- กรณีสำเร็จ พร้อมชี้ code/test:
-  - Code: `web/src/routes/week8/+page.svelte` ตรวจ client input ผ่าน `validateClientInput()` แล้วเรียก `submitOrder()` ส่ง `POST /api/week8/orders` ไปยัง `web/src/routes/api/week8/orders/+server.ts` เพื่อคำนวณ `totalPrice` จาก `WEEK8_MOCK_CATALOG` ใน `web/src/lib/week8/mockCatalog.ts` (`notebook` = `12900` สตางค์) เมื่อได้ `201` จึงแสดงสรุปคำสั่งซื้อจาก response
-  - Test: `submits valid lower boundary quantity (1)...`, `submits valid normal quantity (2)...`, และ `submits valid upper boundary quantity (99)...` ใน `web/e2e/week8-order-flow.spec.ts`
-- กรณีผิดพลาด พร้อมชี้ code/test:
-  - Client-side validation (`""`, `0`, `100`, `1.5`): `isValidQuantity()` ใน `web/src/lib/week8/mockCatalog.ts` และ `validateClientInput()` ใน `web/src/routes/week8/+page.svelte` หยุดก่อนเรียก `fetch` — ตรวจด้วย `rejects blank/zero/over 99/non-integer...` ใน `web/e2e/week8-order-flow.spec.ts`
-  - Mock `422` / `500` / Network error: `submitOrder()` ใน `web/src/routes/week8/+page.svelte` แยกจัดการ `422`, `>= 500`, และ `catch` โดยคงค่า `productId` และ `quantityInput` ไว้พร้อมปุ่ม `ลองใหม่` — ตรวจด้วย `shows 422 error...`, `handles 500 server error...`, `handles network error...`, และ `returns 422 when sending invalid payload directly to endpoint`
-- Feedback และสิ่งที่ต้องตรวจซ้ำ:
-  - ปรับคำสั่งซื้อในเทสและ mock ให้ใช้หน่วย `สตางค์` (`12900` / `2500`) และเพิ่มเคสค่าว่าง, direct `422`, และการป้องกันกดซ้ำระหว่างรอจนครบ
-  - สิ่งที่ควรตรวจซ้ำเมื่อเปลี่ยนจาก Web mock ไปต่อกับ Microservice จริงในสัปดาห์ถัดไป: ตรวจสอบ shape ของ response และ status code ให้ตรงกับ contract ของ Microservices
+รันที่โฟลเดอร์ `web/`
 
-## ข้อจำกัด
-- การทดสอบนี้เป็นการทดสอบเฉพาะฝั่ง Web ร่วมกับ **Web mock** (`/api/week8/orders` และ `WEEK8_MOCK_CATALOG`) ไม่ใช่การทดสอบ **Microservice integration** จริง
-- เคส `500`, Network error, และการหน่วง pending ใน Playwright จำลองผ่าน `page.route` (`route.fulfill`, `route.abort`, และ `Promise` gate) รวมถึงทดลองซ้ำในเบราว์เซอร์จริงผ่าน Chrome DevTools (โหมด Offline และจำลอง `fetch` 500)
+### `bun run test:e2e -- e2e/week8-order-flow.spec.ts`
+
+- ผลที่คาด: ผ่านทั้ง 12 เทสต์
+- ผลจริง: 12 passed (6.2s)
+
+```
+Running 12 tests using 2 workers
+
+  ✓  จำนวน 1 ส่งสำเร็จและแสดงยอด 129 บาท (911ms)
+  ✓  จำนวน 2 ส่งสำเร็จและแสดงยอด 258 บาท (905ms)
+  ✓  จำนวน 99 ส่งสำเร็จและแสดงยอด 12771 บาท (818ms)
+  ✓  จำนวน "" แจ้งให้แก้และไม่ส่ง request (822ms)
+  ✓  จำนวน "0" แจ้งให้แก้และไม่ส่ง request (800ms)
+  ✓  จำนวน "100" แจ้งให้แก้และไม่ส่ง request (797ms)
+  ✓  จำนวน "1.5" แจ้งให้แก้และไม่ส่ง request (727ms)
+  ✓  ส่งข้อมูลผิดไปที่ endpoint โดยตรงได้ 422 (30ms)
+  ✓  mock ตอบ 422 แล้วเว็บแจ้งเหตุผลและเก็บค่าที่กรอก (781ms)
+  ✓  ระหว่างรอแสดงสถานะ ปิดปุ่ม และไม่ส่งซ้ำ (830ms)
+  ✓  HTTP 500 แจ้งระบบขัดข้องและเก็บค่าที่กรอก (761ms)
+  ✓  network error แจ้งว่าเชื่อมต่อไม่ได้และลองส่งใหม่ได้ (820ms)
+
+  12 passed (6.2s)
+```
+
+### `bun run check`
+
+- ผลที่คาด: ผ่านทั้งหมด
+- ผลจริง: 36 passed (8.5s)
+
+## ผลแต่ละกรณี
+
+| กรณี | ข้อมูลหรือเงื่อนไข | ผลที่คาด | ผลที่ตรวจจริง | สถานะ |
+|---|---|---|---|---|
+| ข้อมูลถูกต้อง | สมุด จำนวน 1, 2, 99 | ยอดรวม 129, 258, 12771 บาท | แสดงยอดถูกต้องทั้ง 3 ค่า | ผ่าน |
+| จำนวนไม่ถูกต้อง | ว่าง, 0, 100, 1.5 | แจ้งให้แก้และไม่ส่ง request | แสดงข้อความแจ้ง และนับ request ได้ 0 ครั้ง | ผ่าน |
+| ส่งตรงไป endpoint | จำนวน 0 และสินค้า `unknown` | HTTP 422 | ได้ 422 ทั้ง 2 แบบ | ผ่าน |
+| mock ตอบ 422 | จำลองด้วย `route.fulfill` | แจ้งเหตุผลและเก็บค่าที่กรอก | แสดง "ไม่พบสินค้าที่เลือก" ค่ายังอยู่ | ผ่าน |
+| ระหว่างรอ | หน่วง response แล้วกดส่งซ้ำ | แสดงกำลังส่ง ปิดปุ่ม ไม่ส่งซ้ำ | ปุ่มปิด และนับ request ได้ 1 ครั้ง | ผ่าน |
+| HTTP 500 | จำลองด้วย `route.fulfill` | แจ้งระบบขัดข้องและเก็บค่าที่กรอก | แสดง "ระบบขัดข้อง (HTTP 500)" ค่ายังอยู่ | ผ่าน |
+| Network error | จำลองด้วย `route.abort` | แจ้งเชื่อมต่อไม่ได้และส่งใหม่ได้ | แสดง "เชื่อมต่อไม่ได้" แล้วส่งใหม่ได้ 258 บาท | ผ่าน |
+
+กรณีจำนวน 2, จำนวน 100, ระหว่างรอ และ network error เปิดเว็บตรวจด้วยตนเองเพิ่มและเก็บภาพไว้แล้ว
+
+## สิ่งที่อธิบายได้
+
+- **test กรณีสำเร็จ:** กรอกสมุด 2 เล่มแล้วส่ง ตรวจว่า request มีแค่ `productId` กับ `quantity` และหน้าเว็บแสดงยอด 258 บาทจาก response
+- **test กรณีผิดพลาด:** ใช้ `route.abort` จำลองเชื่อมต่อไม่ได้ ตรวจว่าเว็บแจ้งปัญหา ค่าที่กรอกยังอยู่ และส่งใหม่ได้
+- **ทำไมต้องตรวจทั้งใน browser และ mock:** ใน browser ช่วยแจ้งผู้ใช้ทันที แต่ข้ามได้ถ้าส่ง request ตรงไปที่ endpoint ฝั่ง mock จึงต้องตรวจซ้ำ
+- **pending เริ่มและจบเมื่อใด:** เริ่มหลังข้อมูลผ่านการตรวจใน browser ก่อนเรียก `fetch` และจบใน `finally` ทั้งกรณีสำเร็จและผิดพลาด
+- **422 ต่างจาก network error อย่างไร:** 422 คือ server ได้รับ request แล้วตอบว่าข้อมูลไม่ผ่าน ส่วน network error คือไม่ได้รับ response กลับมาเลย
+

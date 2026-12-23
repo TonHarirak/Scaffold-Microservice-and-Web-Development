@@ -1,80 +1,39 @@
-import { json, type RequestHandler } from '@sveltejs/kit';
-import {
-	findMockProduct,
-	isValidQuantity,
-	type OrderSuccessResponse,
-	type OrderValidationErrorResponse
-} from '../../../../lib/week8/mockCatalog';
-
-let mockOrderSequence = 1000;
+import { json } from '@sveltejs/kit';
+import type { RequestHandler } from './$types';
+import { findProduct, isValidQuantity } from '../../../../lib/week8/mockCatalog';
 
 export const POST: RequestHandler = async ({ request }) => {
-	let body: unknown;
-	try {
-		body = await request.json();
-	} catch {
-		const errorBody: OrderValidationErrorResponse = {
-			error: 'กรุณาตรวจสอบสินค้าและจำนวน',
-			code: 'INVALID_PAYLOAD'
-		};
-		return json(errorBody, { status: 422 });
-	}
+  let body: unknown;
 
-	if (typeof body !== 'object' || body === null) {
-		const errorBody: OrderValidationErrorResponse = {
-			error: 'กรุณาตรวจสอบสินค้าและจำนวน',
-			code: 'INVALID_PAYLOAD'
-		};
-		return json(errorBody, { status: 422 });
-	}
+  try {
+    body = await request.json();
+  } catch {
+    return json({ message: 'รูปแบบข้อมูลไม่ถูกต้อง' }, { status: 422 });
+  }
 
-	const raw = body as Record<string, unknown>;
-	const productId = typeof raw.productId === 'string' ? raw.productId.trim() : '';
-	const quantity = raw.quantity;
+  if (typeof body !== 'object' || body === null) {
+    return json({ message: 'รูปแบบข้อมูลไม่ถูกต้อง' }, { status: 422 });
+  }
 
-	if (!productId) {
-		const errorBody: OrderValidationErrorResponse = {
-			error: 'กรุณาตรวจสอบสินค้าและจำนวน',
-			code: 'INVALID_PAYLOAD'
-		};
-		return json(errorBody, { status: 422 });
-	}
+  const { productId, quantity } = body as Record<string, unknown>;
+  const product = findProduct(productId);
 
-	const product = findMockProduct(productId);
-	if (!product) {
-		const errorBody: OrderValidationErrorResponse = {
-			error: 'กรุณาตรวจสอบสินค้าและจำนวน',
-			code: 'PRODUCT_NOT_FOUND'
-		};
-		return json(errorBody, { status: 422 });
-	}
+  if (!product) {
+    return json({ message: 'ไม่พบสินค้าที่เลือก' }, { status: 422 });
+  }
 
-	if (!product.available) {
-		const errorBody: OrderValidationErrorResponse = {
-			error: 'สินค้าหมดหรือไม่พร้อมจำหน่าย กรุณาเลือกสินค้าอื่น',
-			code: 'PRODUCT_UNAVAILABLE'
-		};
-		return json(errorBody, { status: 422 });
-	}
+  if (!isValidQuantity(quantity)) {
+    return json({ message: 'กรุณาระบุจำนวนตั้งแต่ 1 ถึง 99' }, { status: 422 });
+  }
 
-	if (!isValidQuantity(quantity)) {
-		const errorBody: OrderValidationErrorResponse = {
-			error: 'กรุณาระบุจำนวนตั้งแต่ 1 ถึง 99',
-			code: 'INVALID_QUANTITY'
-		};
-		return json(errorBody, { status: 422 });
-	}
-
-	mockOrderSequence += 1;
-	const responseBody: OrderSuccessResponse = {
-		orderId: `W8-${mockOrderSequence}`,
-		status: 'created',
-		productId: product.productId,
-		productName: product.name,
-		unitPrice: product.unitPrice,
-		quantity,
-		totalPrice: product.unitPrice * quantity
-	};
-
-	return json(responseBody, { status: 201 });
+  // คำนวณราคาที่ฝั่ง mock เพื่อไม่ต้องเชื่อราคาจาก browser
+  return json(
+    {
+      productName: product.name,
+      unit: product.unit,
+      quantity,
+      total: product.price * quantity
+    },
+    { status: 201 }
+  );
 };
